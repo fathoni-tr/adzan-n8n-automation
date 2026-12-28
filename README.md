@@ -1,5 +1,8 @@
 # Adzan otomatis dengan n8n
 
+<img width="1466" height="593" alt="image" src="https://github.com/user-attachments/assets/c083aeef-6944-46da-a606-aae872485456" />
+
+
 Putar adzan 5 waktu lewat speaker di homelab Anda. n8n mengambil jadwal sholat sekali sehari dan mengirimnya lewat SSH ke mesin yang tersambung speaker. Mesin itu yang memutar adzan, jadi adzan tetap berbunyi walau n8n mati berhari-hari.
 
 ```
