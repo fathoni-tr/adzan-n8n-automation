@@ -89,3 +89,7 @@ sudo ./uninstall.sh          # hapus semuanya
 ## Sumber
 
 Jadwal dari [AlAdhan API](https://aladhan.com/prayer-times-api). Audio bawaan (Mishary Rashid Alafasy) diunduh dari archive.org saat instalasi dan tidak disertakan di repo ini.
+
+## Lisensi
+
+Kode di repo ini memakai lisensi [MIT](LICENSE). Audio adzan tidak termasuk dalam lisensi ini.
