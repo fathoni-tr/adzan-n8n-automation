@@ -1,0 +1,14 @@
+.env
+.env.*
+*.pem
+*.key
+*_key
+*_key.pub
+*secret*
+*credential*
+*recovery*
+*adminsdk*.json
+*service-account*.json
+*.wav
+*.mp3
+*.log

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Dipanggil n8n lewat SSH (forced command) atau oleh adzan-tick.
+# Perintah: subuh|dzuhur|ashar|maghrib|isya|test|stop|status
+#           update [tz=Area/Kota] YYYY-MM-DD,HH:MM,HH:MM,HH:MM,HH:MM,HH:MM ...
+DIR="${ADZAN_DIR:-/opt/adzan}"
+ZONEINFO="${ADZAN_ZONEINFO:-/usr/share/zoneinfo}"
+[ -s "$DIR/timezone" ] && { TZ="$(cat "$DIR/timezone")"; export TZ; }
+CMD="${SSH_ORIGINAL_COMMAND:-$*}"
+log(){ echo "$(date '+%F %T') $*" >> "$DIR/adzan.log"; }
+
+# n8n bisa mengirim "cd '/' ; dzuhur", jadi ambil kata yang dikenal saja.
+raw=" $(printf '%s' "$CMD" | tr -c 'a-z' ' ') "
+arg=""
+for w in subuh dzuhur ashar maghrib isya test stop status update; do
+  case "$raw" in *" $w "*) arg="$w" ;; esac
+done
+
+case "$arg" in
+  update)
+    T='([01][0-9]|2[0-3]):[0-5][0-9]'
+    new="$(printf '%s' "$CMD" | grep -oE "20[0-9]{2}-[01][0-9]-[0-3][0-9],$T,$T,$T,$T,$T" | tr ',' ' ')"
+    [ -n "$new" ] || { echo "update: tidak ada baris jadwal valid"; exit 2; }
+    tz="$(printf '%s' "$CMD" | grep -oE 'tz=[^ ]+' | head -1 | cut -d= -f2)"
+    if [ -n "$tz" ]; then
+      [[ "$tz" =~ ^[A-Za-z0-9_+/-]+$ && -f "$ZONEINFO/$tz" ]] || { echo "update: zona waktu tidak dikenal: $tz"; exit 2; }
+      printf '%s\n' "$tz" > "$DIR/timezone"; export TZ="$tz"
+    fi
+    yesterday="$(date -d yesterday +%F)"
+    { printf '%s\n' "$new"; cat "$DIR/jadwal.txt" 2>/dev/null; } \
+      | awk -v y="$yesterday" '$1>=y && !seen[$1]++' | sort > "$DIR/jadwal.tmp"
+    mv "$DIR/jadwal.tmp" "$DIR/jadwal.txt"
+    log "update: $(printf '%s\n' "$new" | wc -l) hari diterima"
+    echo "ok: $(wc -l < "$DIR/jadwal.txt") hari tersimpan, s/d $(tail -1 "$DIR/jadwal.txt" | cut -d' ' -f1)"
+    exit 0 ;;
+  status)
+    echo "jam lokal     : $(date '+%F %T') (${TZ:-zona waktu sistem})"
+    echo "hari tersimpan: $(wc -l < "$DIR/jadwal.txt"), s/d $(tail -1 "$DIR/jadwal.txt" | cut -d' ' -f1)"
+    echo "hari ini      : $(grep "^$(date +%F) " "$DIR/jadwal.txt" || echo 'TIDAK ADA')"
+    echo "timer         : $(systemctl is-active adzan-tick.timer 2>/dev/null)"
+    echo "terakhir      : $(cat "$DIR/last_played" 2>/dev/null)"
+    exit 0 ;;
+  stop)
+    pkill -u "$(id -u)" aplay && echo stopped || echo "nothing playing"
+    log stop; exit 0 ;;
+  subuh)                     FILE="$DIR/adzan_subuh.wav"; EXTRA=() ;;
+  dzuhur|ashar|maghrib|isya) FILE="$DIR/adzan.wav";       EXTRA=() ;;
+  test)                      FILE="$DIR/adzan.wav";       EXTRA=(-d 15) ;;
+  *) echo "perintah tidak dikenal"; exit 2 ;;
+esac
+
+DEV=default; [ -s "$DIR/device" ] && DEV="$(cat "$DIR/device")"
+VOL="$(cat "$DIR/volume" 2>/dev/null)"
+if [ -n "$VOL" ]; then
+  amixer -q sset Master "$VOL" unmute 2>/dev/null || amixer -q sset PCM "$VOL" unmute 2>/dev/null || true
+fi
+setsid flock -n "$DIR/play.lock" aplay -q -D "$DEV" "${EXTRA[@]}" "$FILE" >>"$DIR/adzan.log" 2>&1 </dev/null &
+log "play $arg"
+echo "playing $arg"

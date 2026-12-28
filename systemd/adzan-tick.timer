@@ -1,0 +1,10 @@
+[Unit]
+Description=Cek jadwal adzan tiap menit
+
+[Timer]
+OnCalendar=*-*-* *:*:03
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Dipanggil systemd tiap menit. Adzan hanya diputar kalau menit sekarang sama persis
+# dengan jadwal. Host mati saat waktu sholat = dilewati, tidak bunyi telat.
+DIR="${ADZAN_DIR:-/opt/adzan}"
+PLAYER="${ADZAN_PLAYER:-/usr/local/bin/adzan}"
+[ -s "$DIR/timezone" ] && { TZ="$(cat "$DIR/timezone")"; export TZ; }
+read -r today now <<< "$(date '+%F %H:%M')"
+line="$(grep "^$today " "$DIR/jadwal.txt" 2>/dev/null)" || exit 0
+read -r _ subuh dzuhur ashar maghrib isya <<< "$line"
+for p in subuh dzuhur ashar maghrib isya; do
+  if [ "${!p}" = "$now" ]; then
+    [ "$(cat "$DIR/last_played" 2>/dev/null)" = "$today $p" ] && exit 0
+    echo "$today $p" > "$DIR/last_played"
+    exec "$PLAYER" "$p"
+  fi
+done

@@ -1,0 +1,272 @@
+{
+  "name": "Adzan Speaker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Adzan Speaker\n1. Jalankan install.sh di mesin yang tersambung speaker.\n2. Isi node **Lokasi** (koordinat kota Anda).\n3. Pilih credential SSH di node **Kirim ke Speaker**.\n4. Jalankan **Test Bunyi**, lalu **Setiap 00:05**, lalu aktifkan workflow.\n\nn8n hanya mengirim jadwal 1x sehari. Mesin speaker yang memutar adzan, jadi tetap bunyi walau n8n mati.",
+        "height": 240,
+        "width": 1200,
+        "color": 4
+      },
+      "id": "note",
+      "name": "Baca Dulu",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 0 * * *"
+            }
+          ]
+        }
+      },
+      "id": "daily",
+      "name": "Setiap 00:05",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "lat",
+              "name": "latitude",
+              "value": -6.1754,
+              "type": "number"
+            },
+            {
+              "id": "lon",
+              "name": "longitude",
+              "value": 106.8272,
+              "type": "number"
+            },
+            {
+              "id": "method",
+              "name": "method",
+              "value": "20",
+              "type": "string"
+            },
+            {
+              "id": "school",
+              "name": "school",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "tune",
+              "name": "tune",
+              "value": "0,3,0,4,3,4,0,3,0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lokasi",
+      "name": "Lokasi",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.aladhan.com/v1/calendar/{{ $now.toFormat(\"yyyy/M\") }}?latitude={{ $('Lokasi').first().json.latitude }}&longitude={{ $('Lokasi').first().json.longitude }}&method={{ $('Lokasi').first().json.method }}&school={{ $('Lokasi').first().json.school }}&tune={{ $('Lokasi').first().json.tune }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "bulan-ini",
+      "name": "Jadwal Bulan Ini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "=https://api.aladhan.com/v1/calendar/{{ $now.plus({ months: 1 }).toFormat(\"yyyy/M\") }}?latitude={{ $('Lokasi').first().json.latitude }}&longitude={{ $('Lokasi').first().json.longitude }}&method={{ $('Lokasi').first().json.method }}&school={{ $('Lokasi').first().json.school }}&tune={{ $('Lokasi').first().json.tune }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "bulan-depan",
+      "name": "Jadwal Bulan Depan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gabungkan bulan ini + bulan depan jadi satu perintah untuk host speaker.\nconst a = $('Jadwal Bulan Ini').first().json.data || [];\nconst b = ($input.first().json || {}).data || [];\nif (!a.length) throw new Error('Jadwal kosong, cek isi node Lokasi');\nconst tz = a[0].meta.timezone;\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: tz });\nconst keys = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];\nconst days = [...a, ...b].map(d => ({\n  date: d.date.gregorian.date.split('-').reverse().join('-'),\n  times: keys.map(k => String(d.timings[k] || '').slice(0, 5)),\n})).filter(d => d.date >= today && d.times.every(t => /^\\d{2}:\\d{2}$/.test(t)));\nif (!days.length) throw new Error('Tidak ada jadwal valid untuk dikirim ke host');\nconst payload = days.map(d => [d.date, ...d.times].join(',')).join(' ');\nreturn [{ json: { command: `update tz=${tz} ${payload}`, timezone: tz, days: days.length, from: days[0].date, to: days[days.length - 1].date } }];"
+      },
+      "id": "susun",
+      "name": "Susun Jadwal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ $json.command }}"
+      },
+      "id": "kirim",
+      "name": "Kirim ke Speaker",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        96
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "test",
+      "name": "Test Bunyi",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        672,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cmd",
+              "name": "command",
+              "value": "test",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cmd-test",
+      "name": "Perintah Test",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        192
+      ]
+    }
+  ],
+  "connections": {
+    "Setiap 00:05": {
+      "main": [
+        [
+          {
+            "node": "Lokasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lokasi": {
+      "main": [
+        [
+          {
+            "node": "Jadwal Bulan Ini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jadwal Bulan Ini": {
+      "main": [
+        [
+          {
+            "node": "Jadwal Bulan Depan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jadwal Bulan Depan": {
+      "main": [
+        [
+          {
+            "node": "Susun Jadwal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Jadwal": {
+      "main": [
+        [
+          {
+            "node": "Kirim ke Speaker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Bunyi": {
+      "main": [
+        [
+          {
+            "node": "Perintah Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Perintah Test": {
+      "main": [
+        [
+          {
+            "node": "Kirim ke Speaker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Cek jadwal adzan
+
+[Service]
+Type=oneshot
+User=adzan
+ExecStart=/usr/local/bin/adzan-tick
+# Biarkan aplay tetap jalan setelah service selesai
+KillMode=process
